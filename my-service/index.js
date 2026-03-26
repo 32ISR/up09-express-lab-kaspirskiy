@@ -7,6 +7,25 @@ app.use(express.json())
 const PORT = 3000
 const SECRET = "123321123"
 
+const auth = (req, res, next) => {
+    const authHeader = req.headers.authorization
+    if (!authHeader) return res.status(401).json({ error: "No token provided" })
+
+    const token = authHeader.split(" ")[1] // ["Bearer", "eyDCjsakdj"]
+    if (!token) return res.status(401).json({ error: "Invalid token form" })
+
+    try {
+        const decoded = jwt.verify(token, SECRET)
+        req.user = decoded
+        next()
+    } catch (error) {
+        return res.status(403).json({ error: "Invalid or expired token" })
+    }
+}
+
+app.get("/", (req, res) => {
+    return res.status(200).json({ text: "hello world" })
+})
 
 app.post("/api/auth/register", (req, res) => {
     try {
@@ -82,4 +101,58 @@ app.get("/api/auth/profile", (req, res) => {
         return res.status(500).json({ error: "Something wrong" })
     }
 })
+app.post("/api/books", auth, (req, res) => {
+    try {
+        const {title, author, year, genre, description } = req.body
+
+        if (!title || !title.trim()) {
+            return res
+                .status(400)
+                .json({error: "Нужно название"})
+        }
+
+        if (!author || !author.trim()) {
+            return res
+                .status(400)
+                .json({error: "Нужен автор"})
+        }
+
+        if (!year || year <= 0) {
+            return res
+                .status(400)
+                .json({error: "Нужен год"})
+        }
+
+        if (!genre || !genre.trim()) {
+            return res
+                .status(400)
+                .json({error: "Нужен жанр"})
+        }
+
+        if (!description || !description.trim()) {
+            return res
+                .status(400)
+                .json({error: "Нужно описание"})
+        }
+
+        const info = db.prepare(`
+            INSERT INTO books (title, author, year, genre, description, createdBy)
+            VALUES (?, ?, ?, ?, ?, ?)
+            `).run(title.trim(), author.trim(), Number(year), genre.trim(), description.trim(), req.user.id
+        )
+        
+        const newBooks = db
+            .prepare("SELECT * FROM books WHERE id = ?")
+            .get(info.lastInsertRowid)
+        
+        return res.status(201).json(newBooks)
+    } catch (err) {
+        console.error(err)
+        return res.status(500).json({ error: "Failed to create"})
+    }   
+})
+app.get("/api/books", auth, (req, res) => {})
+app.get("/api/books/:id", auth, (req, res) => {})
+app.put("/api/books/:id", auth, (req, res) => {})
+app.delete("/api/books/:id", auth, (req, res) => {})
 app.listen(PORT)
